@@ -210,7 +210,7 @@
     }
   }
 
-  // ---------- Olay Sırası ----------
+  // ---------- Olay Sırası + 25 sn Çift-Bildirim Koruması ----------
   const queue = []; let busy = false;
   const banner = document.getElementById('banner');
   const cardImg = document.getElementById('cardImg');
@@ -218,12 +218,12 @@
   const whatEl = document.getElementById('what');
   const noteEl = document.getElementById('note');
 
-const recentEv = new Map();
+  const recentEv = new Map();
   function enqueue(ev, force){
     if (!force && !TEST){
       const key = ev.kind + ':' + String(ev.name || '').toLowerCase();
       const now = Date.now();
-      if (now - (recentEv.get(key) || 0) < 15000) return;
+      if (now - (recentEv.get(key) || 0) < 25000) return;
       recentEv.set(key, now);
     }
     queue.push(ev); if (!busy) next();
@@ -260,7 +260,8 @@ const recentEv = new Map();
   const followCard = document.getElementById('follow');
   let fPending = [], fTimer = null, fShowing = false;
   function addFollow(name){
-    name = String(name || 'Biri').replace(/^@/, '').slice(0, 24);
+    name = String(name || '').replace(/^@/, '').slice(0, 24);
+    if (!name) return;
     if (fPending.some(n => n.toLowerCase() === name.toLowerCase())) return;
     fPending.push(name);
     if (!fTimer && !fShowing) fTimer = setTimeout(flushFollows, 1400);
@@ -341,22 +342,23 @@ const recentEv = new Map();
         const kind = (cmd === 'para' || cmd.startsWith('ya')) ? (m[3] ? 'bagis' : 'tesekkur')
                    : cmd.startsWith('ba') ? 'bagis' : cmd;
         log('Mod komutu: ' + kind + ' -> ' + original);
-        return enqueue(makeEvent(kind, original, m[3]));
+        return enqueue(makeEvent(kind, original, m[3]), true);
       }
-      if (low === '!testpara') return enqueue(makeEvent('abone', user));
+      if (low === '!testpara') return enqueue(makeEvent('abone', user), true);
     }
 
-    // Bot duyuruları
+    // Bot duyuruları (KICKs, hediye/gift kontrolünden ÖNCE gelir)
     if (BOTS.includes(String(user).toLowerCase())){
       let name = (t.match(/@([A-Za-z0-9_ğüşıöçĞÜŞİÖÇ.-]{2,25})/) || [])[1];
       if (!name){
         const words = t.replace(/[!.,:;()\[\]]/g, ' ').split(/\s+/).filter(Boolean);
         name = words.find(w => w.length >= 2 && !/^\d+$/.test(w) &&
-          !/^(yeni|new|abone|oldu|hediye|etti|bağış|bagis|sub|subs|subscribed|gifted|gift|donated|donation|kicks|tl|takip|followed|thank|thanks|teşekkürler|tesekkurler|kanala|kanalına)$/i.test(w)) || 'Biri';
+          !/^(yeni|new|abone|oldu|hediye|etti|gönderdi|gonderdi|attı|atti|verdi|bağış|bagis|sub|subs|subscribed|gifted|gift|donated|donation|kicks|tl|takip|followed|thank|thanks|teşekkürler|tesekkurler|kanala|kanalına)$/i.test(w)) || '';
       }
+      if (!name) return;
       const num = Number((t.replace(/@\S+/g, '').match(/(\d+)/) || [])[1]) || 0;
-      if (/hediye|gift/i.test(t)) return enqueue(makeEvent('hediye', name, num));
       if (/kicks/i.test(t) && !/abone|subscri/i.test(t)) return enqueue(makeEvent('kicks', name, num));
+      if (/hediye|gift/i.test(t)) return enqueue(makeEvent('hediye', name, num));
       if (/abone|subscri/i.test(t)) return enqueue(makeEvent('abone', name, num));
       if (/bağış|bagis|donat|tip/i.test(t)) return enqueue(makeEvent('bagis', name, num));
       if (/takip|follow/i.test(t)) return addFollow(name);
@@ -367,15 +369,16 @@ const recentEv = new Map();
     const kind = String(p.tip || p.type || p.event || p.olay || '').toLowerCase();
     if (!kind || kind === 'chat') return false;
     const name = p.kullanici || p.u || p.username || p.user || p.gifter_username || p.name;
+    if (!name) return false;
     const n = p.adet || p.ay || p.months || p.count || p.amount || p.miktar;
     const note = p.mesaj || p.note || '';
     const tutarMetin = p.tutarMetin || '';
-    log('Olay: ' + kind + ' -> ' + (name || '?') + (n ? (' (' + n + ')') : ''));
+    log('Olay: ' + kind + ' -> ' + name + (n ? (' (' + n + ')') : ''));
     if (/follow|takip/.test(kind)) { addFollow(name); return true; }
-    if (/gift|hediye/.test(kind))  { enqueue(makeEvent('hediye', name, n, note)); return true; }
-    if (/sub|abone/.test(kind))    { enqueue(makeEvent('abone', name, n, note)); return true; }
-    if (/kicks|tip/.test(kind))    { enqueue(makeEvent('kicks', name, n, note)); return true; }
-    if (/don|bagis|bağış/.test(kind)) { enqueue(makeEvent('bagis', name, n, note, tutarMetin)); return true; }
+    if (/gift|hediye/.test(kind))  { enqueue(makeEvent('hediye', name, n, note), p._test); return true; }
+    if (/sub|abone/.test(kind))    { enqueue(makeEvent('abone', name, n, note), p._test); return true; }
+    if (/kicks|tip/.test(kind))    { enqueue(makeEvent('kicks', name, n, note), p._test); return true; }
+    if (/don|bagis|bağış/.test(kind)) { enqueue(makeEvent('bagis', name, n, note, tutarMetin), p._test); return true; }
     return false;
   }
 
@@ -402,7 +405,7 @@ const recentEv = new Map();
       ['bagis', 'anildegil', 100, 'İyi yayınlar kral!']
     ];
     let i = 0;
-    const go = () => { const d = demo[i++ % demo.length]; enqueue(makeEvent(d[0], d[1], d[2], d[3])); };
+    const go = () => { const d = demo[i++ % demo.length]; enqueue(makeEvent(d[0], d[1], d[2], d[3]), true); };
     go(); setInterval(go, 7600);
   } else connectRelay();
 })();

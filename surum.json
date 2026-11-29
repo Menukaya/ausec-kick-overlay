@@ -1,6 +1,6 @@
 {
-  "surum": "1.1.0",
-  "not": "4 ozel banknot alerti, Topik MSN bildirimi, mod guvenlik yamasi ve ByNoGame destegi",
+  "surum": "1.2.0",
+  "not": "4 ozel banknot alerti, Topik MSN bildirimi, mod guvenlik yamasi, ByNoGame ve cift-bildirim korumasi",
   "dosyalar": [
     "ausec-servis.js",
     "halay.html",

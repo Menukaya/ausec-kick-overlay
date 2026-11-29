@@ -26,7 +26,7 @@
   #status{font-family:Oswald,sans-serif;font-weight:600;font-size:15px;color:var(--acc);
           max-width:165px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:7px}
   #live{width:7px;height:7px;border-radius:4px;background:#777;flex:none}
-  #stage{position:relative;width:400px;height:500px}
+  #stage{position:relative;width:400px;height:500px;overflow:hidden}
   canvas{display:block}
   #joinOv{position:absolute;left:0;right:0;bottom:0;height:315px;display:none;flex-direction:column;align-items:center;
           justify-content:flex-start;gap:8px;padding-top:28px;box-sizing:border-box;text-align:center;
@@ -51,19 +51,19 @@
   .st{font-size:12px;color:#8C94A6;font-weight:600}
   .info{font-size:13px;color:#9AA3B5;padding:6px;line-height:1.4}
 
-  /* Klasik MSN Messenger Kazanan Bildirimi */
+  /* Klasik MSN Messenger Kazanan Bildirimi (Parkur içine ortalanmış, sıralamayı kapatmaz) */
   #msnToast{
-    position:fixed;right:16px;bottom:16px;width:348px;z-index:50;
+    position:absolute;left:50%;bottom:14px;width:372px;z-index:50;
     border-radius:8px;overflow:hidden;
     border:1px solid #5c8bc2;
-    box-shadow:0 10px 26px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.9);
+    box-shadow:0 10px 26px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.9);
     background:linear-gradient(180deg,#f5f9ff 0%,#dce9fa 52%,#c4dcf7 100%);
     color:#0b2447;font-family:Tahoma,"Segoe UI",Arial,sans-serif;
-    transform:translateY(145%);opacity:0;
+    transform:translate(-50%,140%);opacity:0;
     transition:transform .48s cubic-bezier(.2,1.22,.38,1), opacity .3s ease;
     pointer-events:none;
   }
-  #msnToast.on{transform:translateY(0);opacity:1}
+  #msnToast.on{transform:translate(-50%,0);opacity:1}
   #msnBar{
     height:26px;padding:0 8px 0 9px;display:flex;align-items:center;justify-content:space-between;
     background:linear-gradient(180deg,#eaf3fe 0%,#b8d4f5 48%,#9fc4ee 52%,#cde1f8 100%);
@@ -107,33 +107,33 @@
       <div id="chips"></div>
       <div id="err"></div>
     </div>
+
+    <!-- MSN Messenger Şaka Bildirimi -->
+    <div id="msnToast">
+      <div id="msnBar">
+        <span class="msnTitle">
+          <svg width="14" height="14" viewBox="0 0 24 24">
+            <circle cx="9" cy="7" r="4" fill="#35b828"/><path d="M2 20c0-4 3-7 7-7s7 3 7 7z" fill="#35b828"/>
+            <circle cx="16" cy="9" r="3.5" fill="#1e7ad9"/><path d="M10 21c0-3.5 2.7-6 6-6s6 2.5 6 6z" fill="#1e7ad9"/>
+          </svg>
+          MSN Messenger
+        </span>
+        <span class="msnClose">×</span>
+      </div>
+      <div id="msnBody">
+        <div id="msnAvatar">
+          <div id="msnBall"></div>
+          <span id="msnDot"></span>
+        </div>
+        <div id="msnText">
+          <div id="msnHeadline">En Büyük Top -İsim-</div>
+          <div id="msnSub">az önce oturum açtı (Çevrimiçi)</div>
+          <div id="msnMeta"></div>
+        </div>
+      </div>
+    </div>
   </div>
   <div id="board"></div>
-</div>
-
-<!-- MSN Messenger Şaka Bildirimi -->
-<div id="msnToast">
-  <div id="msnBar">
-    <span class="msnTitle">
-      <svg width="14" height="14" viewBox="0 0 24 24">
-        <circle cx="9" cy="7" r="4" fill="#35b828"/><path d="M2 20c0-4 3-7 7-7s7 3 7 7z" fill="#35b828"/>
-        <circle cx="16" cy="9" r="3.5" fill="#1e7ad9"/><path d="M10 21c0-3.5 2.7-6 6-6s6 2.5 6 6z" fill="#1e7ad9"/>
-      </svg>
-      MSN Messenger
-    </span>
-    <span class="msnClose">×</span>
-  </div>
-  <div id="msnBody">
-    <div id="msnAvatar">
-      <div id="msnBall"></div>
-      <span id="msnDot"></span>
-    </div>
-    <div id="msnText">
-      <div id="msnHeadline">En Büyük Top -İsim-</div>
-      <div id="msnSub">az önce oturum açtı (Çevrimiçi)</div>
-      <div id="msnMeta"></div>
-    </div>
-  </div>
 </div>
 
 <script>

@@ -272,16 +272,16 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocket.Server({ server });
 
-// Çift-Bildirim Koruması (Kick + Streamlabs aynı olayı 12 sn içinde yollarsa tek geçer)
+// Çift-Bildirim Koruması (Kick + Streamlabs aynı olayı 25 sn içinde yollarsa tek geçer)
 const sonOlaylar = new Map();
 function yay(obj) {
   if (obj.tip && !obj._test) {
     const anahtar = `${obj.tip}:${String(obj.kullanici || "").toLowerCase()}`;
     const simdi = Date.now();
-    if (simdi - (sonOlaylar.get(anahtar) || 0) < 12000) return;
+    if (simdi - (sonOlaylar.get(anahtar) || 0) < 25000) return;
     sonOlaylar.set(anahtar, simdi);
     if (sonOlaylar.size > 100) {
-      for (const [k, t] of sonOlaylar) if (simdi - t > 20000) sonOlaylar.delete(k);
+      for (const [k, t] of sonOlaylar) if (simdi - t > 30000) sonOlaylar.delete(k);
     }
   }
   const str = JSON.stringify(obj);
@@ -371,10 +371,15 @@ function olayIsle(rawEvent, rawData) {
       logEkle("OLAY", evName + " -> " + JSON.stringify(v).slice(0, 220));
     }
 
+    // Liderlik tablosu, hedef çubuğu ve sistem paketlerini bildirim yapma
+    if (/leaderboard|goal|progress|pinned|deleted|ban|timeout|slowmode|poll|luckyusers/i.test(evName)) {
+      return false;
+    }
+
     // 2. Hediye Abonelik
-    if (/luckyusers/i.test(evName)) return false;
     if (/gift.*sub/i.test(evName)) {
-      const isim = v.gifter_username || v.gifter?.username || v.username || v.sender?.username || "Biri";
+      const isim = v.gifter_username || v.gifter?.username || v.username || v.sender?.username || "";
+      if (!isim) return false;
       const adet = Array.isArray(v.gifted_usernames)
         ? v.gifted_usernames.length
         : (Number(v.gifted_total || v.count || v.quantity || v.amount) || 1);
@@ -382,17 +387,19 @@ function olayIsle(rawEvent, rawData) {
       return true;
     }
 
-    // 3. KICKs / Hediye Puanı
+    // 3. KICKs / Hediye Puanı (gerçek kullanıcı adı ve >0 miktar şartı)
     if (/kicks/i.test(evName)) {
-      const isim = v.sender?.username || v.username || v.user?.username || "Biri";
+      const isim = v.sender?.username || v.gifter?.username || v.gifter_username || v.username || v.user?.username || "";
       const miktar = Number(v.gift?.amount || v.amount || v.kicks || v.value) || 0;
+      if (!isim || miktar <= 0) return false;
       yay({ tip: "kicks", kullanici: isim, miktar });
       return true;
     }
 
     // 4. Tekil Abonelik / Yenileme
     if (/subscription/i.test(evName)) {
-      const isim = v.username || v.subscriber_username || v.user?.username || v.sender?.username || "Biri";
+      const isim = v.username || v.subscriber_username || v.user?.username || v.sender?.username || "";
+      if (!isim) return false;
       const ay = Number(v.months || v.duration || 1) || 1;
       yay({ tip: "abone", kullanici: isim, ay });
       return true;
@@ -407,8 +414,9 @@ function olayIsle(rawEvent, rawData) {
 
     // 6. Diğer Bağış / Tip
     if (/donat|tipped/i.test(evName)) {
-      const isim = v.sender?.username || v.username || v.name || "Biri";
+      const isim = v.sender?.username || v.username || v.name || "";
       const miktar = Number(v.amount || v.value) || 0;
+      if (!isim) return false;
       yay({ tip: "bagis", kullanici: isim, miktar });
       return true;
     }
@@ -684,6 +692,7 @@ function streamlabsBaglan() {
           }
         } else if (/kicks|bits|superchat/i.test(tur)) {
           const miktar = Number(d.amount || d.kicks || d.value) || 0;
+          if (miktar <= 0) return;
           ist.olay++;
           logEkle("STREAMLABS", `KICKs (${tur}): ${isim} - ${miktar}`);
           yay({ tip: "kicks", kullanici: isim, miktar, mesaj });
