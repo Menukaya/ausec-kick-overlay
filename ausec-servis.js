@@ -1,4 +1,4 @@
-// AUSEC Kick Yayın Paketi - Tek Servis (Aktarıcı + OBS Sunucusu + Panel + ByNoGame + Güncelleyici)
+// AUSEC Kick Yayın Paketi - Tek Servis (Kick Direkt + Sohbet + Streamlabs/ByNoGame + OBS + Güncelleyici)
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -7,11 +7,11 @@ const { randomUUID } = require("crypto");
 const DIZIN = __dirname;
 const AYAR_YOL = path.join(DIZIN, "ayarlar.json");
 const VARSAYILAN_AYAR = {
-  surum: "1.1.0",
+  surum: "1.2.0",
   port: 8787,
   kanal_adi: "ausec",
   chatroom_id: "25980531",
-  kanal_id: "",
+  kanal_id: "26268843",
   guncelleme_url: "",
   streamlabs_token: ""
 };
@@ -178,7 +178,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify({
       ayar: AYAR,
       durum: sonDurum,
-      bynogameDurum: slDurum,
+      streamlabsDurum: slDurum,
       bagliIstemci: wss ? wss.clients.size : 0,
       istatistik: ist,
       loglar: loglar.slice(-30)
@@ -207,11 +207,11 @@ const server = http.createServer(async (req, res) => {
     const isim = String(b.isim || "TestIzleyici").trim() || "TestIzleyici";
     const miktar = Number(b.miktar) || 0;
 
-    if (tur === "abone") yay({ tip: "abone", kullanici: isim, ay: miktar || 1 });
-    else if (tur === "hediye") yay({ tip: "hediye", kullanici: isim, adet: miktar || 5 });
-    else if (tur === "kicks") yay({ tip: "kicks", kullanici: isim, miktar: miktar || 250 });
-    else if (tur === "bagis") yay({ tip: "bagis", kullanici: isim, miktar: miktar || 100, tutarMetin: (miktar || 100) + " TL", mesaj: "İyi yayınlar kral!" });
-    else if (tur === "takip") yay({ tip: "takip", kullanici: isim });
+    if (tur === "abone") yay({ tip: "abone", kullanici: isim, ay: miktar || 1, _test: true });
+    else if (tur === "hediye") yay({ tip: "hediye", kullanici: isim, adet: miktar || 5, _test: true });
+    else if (tur === "kicks") yay({ tip: "kicks", kullanici: isim, miktar: miktar || 250, _test: true });
+    else if (tur === "bagis") yay({ tip: "bagis", kullanici: isim, miktar: miktar || 100, tutarMetin: (miktar || 100) + " TL", mesaj: "İyi yayınlar kral!", _test: true });
+    else if (tur === "takip") yay({ tip: "takip", kullanici: isim, _test: true });
     else if (tur === "halay") yay({ u: isim, m: "!halay", r: true, b: ["subscriber"], isMod: false });
     else if (tur === "topik") yay({ u: isim, m: "!topik", r: false, b: [], isMod: false });
     else if (tur === "topik_baslat") yay({ u: "Ausec", m: "!başlat", r: true, b: ["broadcaster"], isMod: true });
@@ -228,7 +228,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify(sonuc));
       if (sonuc.ok && sonuc.indirilen > 0) {
         logEkle("SISTEM", "Güncelleme tamamlandı, servis 2 sn içinde yeniden başlatılıyor...");
-        setTimeout(() => process.exit(42), 1800); // baslat.bat 42 kodunu görünce otomatik tekrar açar
+        setTimeout(() => process.exit(42), 1800);
       }
     } catch (e) {
       logEkle("HATA", "Güncelleme hatası: " + e.message);
@@ -271,12 +271,25 @@ const server = http.createServer(async (req, res) => {
 });
 
 const wss = new WebSocket.Server({ server });
+
+// Çift-Bildirim Koruması (Kick + Streamlabs aynı olayı 12 sn içinde yollarsa tek geçer)
+const sonOlaylar = new Map();
 function yay(obj) {
+  if (obj.tip && !obj._test) {
+    const anahtar = `${obj.tip}:${String(obj.kullanici || "").toLowerCase()}`;
+    const simdi = Date.now();
+    if (simdi - (sonOlaylar.get(anahtar) || 0) < 12000) return;
+    sonOlaylar.set(anahtar, simdi);
+    if (sonOlaylar.size > 100) {
+      for (const [k, t] of sonOlaylar) if (simdi - t > 20000) sonOlaylar.delete(k);
+    }
+  }
   const str = JSON.stringify(obj);
   wss.clients.forEach((c) => {
     if (c.readyState === WebSocket.OPEN) c.send(str);
   });
 }
+
 function durumGuncelle(metin, hata = false) {
   sonDurum = { durum: metin, hata };
   logEkle(hata ? "HATA" : "KICK", metin);
@@ -287,7 +300,7 @@ wss.on("connection", (c) => {
 });
 
 // ============================================================================
-// KICK CANLI BAĞLANTI (CENTRIFUGO + PUSHER + ABONE / KICKS / TAKİP)
+// KICK CANLI BAĞLANTI (SOHBET + DİREKT ABONE / HEDİYE / KICKS / TAKİP)
 // ============================================================================
 const ORIGIN = "https://kick.com";
 const BASE = "https://web.kick.com/api/v1/realtime";
@@ -309,7 +322,7 @@ async function kanalBilgisiDene() {
       headers: { "User-Agent": UA, Accept: "application/json" }
     });
     if (!r.ok) {
-      logEkle("UYARI", `Kanal bilgisi otomatik alınamadı (HTTP ${r.status}). Chatroom ID'nin doğruluğunu panelden kontrol edin.`);
+      logEkle("UYARI", `Kanal bilgisi otomatik alınamadı (HTTP ${r.status}). Chatroom/Kanal ID'yi panelden kontrol edin.`);
       return;
     }
     const j = await r.json();
@@ -317,7 +330,7 @@ async function kanalBilgisiDene() {
     const gercekKanal = j.id ? String(j.id) : "";
     const guncel = {};
     if (gercekOda && gercekOda !== AYAR.chatroom_id) {
-      logEkle("UYARI", `Chatroom ID yanlıştı (${AYAR.chatroom_id || "boş"}), Kick'in verdiği ${gercekOda} kullanılıyor.`);
+      logEkle("UYARI", `Chatroom ID güncellendi: ${gercekOda}`);
       guncel.chatroom_id = gercekOda;
     }
     if (gercekKanal && gercekKanal !== AYAR.kanal_id) guncel.kanal_id = gercekKanal;
@@ -347,7 +360,7 @@ function olayIsle(rawEvent, rawData) {
       const m = String(v.content);
       yay({ u, m, r, b, isMod });
       if (++ist.sohbet === 1) {
-        logEkle("KICK", "✓ İlk sohbet mesajı alındı: chatroom ID doğru, abonelik olayları da bu hattan gelir.");
+        logEkle("KICK", "✓ İlk sohbet mesajı alındı: Halay, Topik ve Botrix hattı aktif.");
       }
       return true;
     }
@@ -358,11 +371,8 @@ function olayIsle(rawEvent, rawData) {
       logEkle("OLAY", evName + " -> " + JSON.stringify(v).slice(0, 220));
     }
 
-    // NOT: Halay ekranının çökmemesi için abone/hediye/kicks/takip olaylarında
-    // "u" yerine "kullanici" alanı kullanılır.
-
     // 2. Hediye Abonelik
-    if (/luckyusers/i.test(evName)) return false; // GiftedSubscriptions ile aynı hediyeyi ikinci kez bildirirdi
+    if (/luckyusers/i.test(evName)) return false;
     if (/gift.*sub/i.test(evName)) {
       const isim = v.gifter_username || v.gifter?.username || v.username || v.sender?.username || "Biri";
       const adet = Array.isArray(v.gifted_usernames)
@@ -388,7 +398,7 @@ function olayIsle(rawEvent, rawData) {
       return true;
     }
 
-    // 5. Takipçi
+    // 5. Takipçi (isim içeren paket gelirse)
     if (/follow/i.test(evName)) {
       const isim = v.username || v.follower?.username || v.user?.username || "";
       if (isim) yay({ tip: "takip", kullanici: isim });
@@ -565,11 +575,12 @@ async function kickBaglan() {
 }
 
 // ============================================================================
-// BYNOGAME BAĞIŞ KÖPRÜSÜ (Streamlabs Socket API - Ek Paket Gerekmez)
+// STREAMLABS / BYNOGAME BAĞIŞ & YEDEK BİLDİRİM HATTI
 // ============================================================================
 let slWs = null;
 let slPing = null;
 let slTimer = null;
+const sonTopluHediye = new Map();
 
 function streamlabsBaglan() {
   clearTimeout(slTimer);
@@ -620,27 +631,66 @@ function streamlabsBaglan() {
     }
     if (s.startsWith("44")) {
       slDurum = "Token Hatalı";
-      logEkle("HATA", "ByNoGame/Streamlabs token reddedildi: " + s.slice(2, 140));
+      logEkle("HATA", "Streamlabs token reddedildi: " + s.slice(2, 140));
       return;
     }
     if (!s.startsWith("42")) return;
 
     try {
       const [ev, payload] = JSON.parse(s.slice(2));
-      if (ev !== "event" || !payload || payload.type !== "donation") return;
+      if (ev !== "event" || !payload) return;
+
+      const tur = String(payload.type || "").toLowerCase();
       const liste = Array.isArray(payload.message) ? payload.message : [payload.message];
+
       liste.forEach((d) => {
         if (!d) return;
-        const isim = d.from || d.name || "Anonim";
-        const miktar = Number(d.amount) || 0;
-        const tutarMetin = d.formatted_amount || (miktar ? miktar + " TL" : "");
+        const isim = d.from || d.name || d.username || "Anonim";
         const mesaj = String(d.message || "").trim();
-        ist.olay++;
-        logEkle("BYNOGAME", `Bağış geldi: ${isim} - ${tutarMetin}${mesaj ? " (" + mesaj.slice(0, 60) + ")" : ""}`);
-        yay({ tip: "bagis", kullanici: isim, miktar, tutarMetin, mesaj });
+
+        if (tur === "donation") {
+          const miktar = Number(d.amount) || 0;
+          const tutarMetin = d.formatted_amount || (miktar ? miktar + " TL" : "");
+          ist.olay++;
+          logEkle("BYNOGAME", `Bağış geldi: ${isim} - ${tutarMetin}${mesaj ? " (" + mesaj.slice(0, 50) + ")" : ""}`);
+          yay({ tip: "bagis", kullanici: isim, miktar, tutarMetin, mesaj });
+        } else if (tur === "follow" || /follow/i.test(tur)) {
+          ist.olay++;
+          logEkle("STREAMLABS", `Takip: ${isim}`);
+          yay({ tip: "takip", kullanici: isim });
+        } else if (tur === "submysterygift" || /community.*gift|mass.*gift/i.test(tur)) {
+          const gonderen = d.gifter || d.gifter_display_name || d.from || d.name || "Biri";
+          const adet = Number(d.amount || d.count || d.quantity || d.total) || 1;
+          sonTopluHediye.set(gonderen.toLowerCase(), Date.now());
+          ist.olay++;
+          logEkle("STREAMLABS", `Hediye Abone: ${gonderen} (${adet} adet)`);
+          yay({ tip: "hediye", kullanici: gonderen, adet, mesaj });
+        } else if (/sub/i.test(tur)) {
+          const gonderen = d.gifter || d.gifter_display_name || "";
+          const hediyeMi = Boolean(gonderen) || d.sub_type === "subgift" || /gift/i.test(tur);
+          if (hediyeMi) {
+            const hediyeVeren = gonderen || isim;
+            const adet = Number(d.amount || d.count || d.quantity) || 1;
+            const sonZaman = sonTopluHediye.get(hediyeVeren.toLowerCase()) || 0;
+            if (adet === 1 && Date.now() - sonZaman < 6000) return;
+            ist.olay++;
+            logEkle("STREAMLABS", `Hediye Abone: ${hediyeVeren} (${adet} adet)`);
+            yay({ tip: "hediye", kullanici: hediyeVeren, adet, mesaj });
+          } else {
+            const ay = Number(d.months || d.streak_months || 1) || 1;
+            ist.olay++;
+            logEkle("STREAMLABS", `Abone: ${isim} (${ay}. ay)`);
+            yay({ tip: "abone", kullanici: isim, ay, mesaj });
+          }
+        } else if (/kicks|bits|superchat/i.test(tur)) {
+          const miktar = Number(d.amount || d.kicks || d.value) || 0;
+          ist.olay++;
+          logEkle("STREAMLABS", `KICKs (${tur}): ${isim} - ${miktar}`);
+          yay({ tip: "kicks", kullanici: isim, miktar, mesaj });
+        }
       });
     } catch (e) {
-      logEkle("HATA", "ByNoGame paketi çözülemedi: " + e.message);
+      logEkle("HATA", "Streamlabs paketi çözülemedi: " + e.message);
     }
   });
 
@@ -677,7 +727,7 @@ const PANEL_HTML = `<!doctype html>
   .btns{display:flex;flex-wrap:wrap;gap:8px}
   label{display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;margin-top:8px}
   input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #334155;background:#0c1118;color:#fff;font-size:13px}
-  #logs{background:#080b10;border:1px solid #1e293b;border-radius:10px;padding:10px;height:260px;overflow-y:auto;font:12px/1.5 Consolas,monospace;color:#cbd5e1}
+  #logs{background:#080b10;border:1px solid #1e293b;border-radius:10px;padding:10px;height:265px;overflow-y:auto;font:12px/1.5 Consolas,monospace;color:#cbd5e1}
   .msg{font-size:12px;color:#53fc18;margin-top:8px;min-height:16px}
 </style>
 </head>
@@ -741,9 +791,9 @@ const PANEL_HTML = `<!doctype html>
       <input id="aKanal">
       <label>Chatroom ID</label>
       <input id="aOda">
-      <label>Kanal ID (KICKs için gerekli, otomatik bulunur)</label>
+      <label>Kanal ID (KICKs için gerekli)</label>
       <input id="aKanalId">
-      <label>ByNoGame / Streamlabs Socket Token (Bağışlar için)</label>
+      <label>ByNoGame / Streamlabs Socket Token</label>
       <input id="aSl" type="password" placeholder="Streamlabs API Settings > Socket API Token">
       <label>Uzaktan Güncelleme Linki (GitHub Raw Klasörü)</label>
       <input id="aGuncel" placeholder="https://raw.githubusercontent.com/kullanici/repo/main">
@@ -814,11 +864,11 @@ const PANEL_HTML = `<!doctype html>
     fetch('/api/durum').then(function(r) { return r.json(); }).then(function(d) {
       var st = d.istatistik || {};
       document.getElementById('ver').textContent =
-        'v' + (d.ayar.surum || '1.1.0') +
+        'v' + (d.ayar.surum || '1.2.0') +
         ' · OBS: ' + d.bagliIstemci +
         ' · sohbet: ' + (st.sohbet || 0) +
         ' · olay: ' + (st.olay || 0) +
-        ' · ByNoGame: ' + (d.bynogameDurum || '-');
+        ' · ByNoGame: ' + (d.streamlabsDurum || '-');
       var pill = document.getElementById('durumPill');
       pill.textContent = d.durum.durum || 'Bekleniyor';
       pill.className = 'pill ' + (d.durum.hata ? 'err' : (/bağlandı|dinleniyor/i.test(d.durum.durum || '') ? 'ok' : ''));

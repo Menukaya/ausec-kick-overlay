@@ -218,7 +218,16 @@
   const whatEl = document.getElementById('what');
   const noteEl = document.getElementById('note');
 
-  function enqueue(ev){ queue.push(ev); if (!busy) next(); }
+const recentEv = new Map();
+  function enqueue(ev, force){
+    if (!force && !TEST){
+      const key = ev.kind + ':' + String(ev.name || '').toLowerCase();
+      const now = Date.now();
+      if (now - (recentEv.get(key) || 0) < 15000) return;
+      recentEv.set(key, now);
+    }
+    queue.push(ev); if (!busy) next();
+  }
   function next(){
     const ev = queue.shift();
     if (!ev){ busy = false; return; }
