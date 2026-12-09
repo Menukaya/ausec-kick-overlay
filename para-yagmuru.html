@@ -7,24 +7,33 @@
   Klasörde olması gereken görseller:
     abone.jpg, hediyeabone.jpg, kicks.jpg, bagis.jpg (veya bagıs.jpg), ausec ama para.jpg
   OBS: http://localhost:8787/para?ses=1  (1920 x 1080, en üst katman)
-  URL: ?test=1 (deneme), &ses=1 (para sesi), &debug=1 (log)
+  URL: ?test=1 (deneme), &ses=1 (para sesi), &boyut=0.6 (kart ölçeği), &konum=sol|sag, &debug=1 (log)
 -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;800&family=Oswald:wght@600;700&family=Inter:wght@700;800&display=swap" rel="stylesheet">
 <style>
+  :root{--kartOlcek:0.60}
   html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100vw;height:100vh}
   canvas{position:fixed;inset:0}
 
   /* 4 Özel Banknot Alert Kartı */
   #banner{
-    position:fixed;top:30px;left:50%;
+    position:fixed;top:16px;left:50%;
     width:800px;max-width:92vw;
-    transform:translate(-50%,-165%) rotate(-1deg) scale(.94);
+    transform-origin:top center;
+    transform:translate(-50%,-165%) rotate(-1deg) scale(calc(var(--kartOlcek) * .94));
     opacity:0;
     transition:transform .6s cubic-bezier(.18,1.32,.36,1), opacity .35s ease;
     filter:drop-shadow(0 18px 34px rgba(0,0,0,.74));
     pointer-events:none;
   }
-  #banner.on{transform:translate(-50%,0) rotate(-1deg) scale(1);opacity:1}
+  #banner.on{transform:translate(-50%,0) rotate(-1deg) scale(var(--kartOlcek));opacity:1}
+
+  /* İsteğe bağlı sol/sağ üst konum (?konum=sol veya ?konum=sag) */
+  body.sol #banner{left:24px;transform-origin:top left;transform:translate(0,-165%) rotate(-1deg) scale(calc(var(--kartOlcek) * .94))}
+  body.sol #banner.on{transform:translate(0,0) rotate(-1deg) scale(var(--kartOlcek))}
+  body.sag #banner{left:auto;right:24px;transform-origin:top right;transform:translate(0,-165%) rotate(1deg) scale(calc(var(--kartOlcek) * .94))}
+  body.sag #banner.on{transform:translate(0,0) rotate(1deg) scale(var(--kartOlcek))}
+
   #cardWrap{position:relative;width:100%;border-radius:10px;overflow:hidden;background:#ece5cc}
   #cardImg{display:block;width:100%;height:auto;user-select:none}
 
@@ -102,6 +111,11 @@
   const TEST = P.get('test') === '1';
   const SES = P.get('ses') === '1';
   const DEBUG = P.get('debug') === '1';
+  const BOYUT = parseFloat(P.get('boyut'));
+  if (BOYUT >= 0.3 && BOYUT <= 1.5) document.documentElement.style.setProperty('--kartOlcek', BOYUT);
+  const KONUM = (P.get('konum') || '').toLowerCase();
+  if (KONUM === 'sol' || KONUM === 'sag') document.body.classList.add(KONUM);
+
   const RELAY_URL = (P.get('relay') || 'ws://localhost:8787').trim();
   const BOTS = (P.get('botlar') || 'botrix,kickbot,streamlabs,streamelements')
     .toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
