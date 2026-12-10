@@ -1,5 +1,5 @@
 {
-  "surum": "1.2.0",
+  "surum": "1.3.0",
   "not": "4 ozel banknot alerti, Topik MSN bildirimi, mod guvenlik yamasi, ByNoGame ve cift-bildirim korumasi",
   "dosyalar": [
     "ausec-servis.js",
@@ -11,6 +11,7 @@
     "hediyeabone.jpg",
     "kicks.jpg",
     "bagis.jpg",
-    "README.txt"
+    "README.txt",
+    "liderlik.html"
   ]
 }

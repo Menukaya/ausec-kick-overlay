@@ -1,4 +1,4 @@
-// AUSEC Kick Yayın Paketi - Tek Servis (Kick Direkt + Sohbet + Streamlabs/ByNoGame + OBS + Güncelleyici)
+// AUSEC Kick Yayın Paketi - Tek Servis (Kick + Streamlabs/ByNoGame + Liderlik + OBS + Güncelleyici)
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
@@ -6,8 +6,9 @@ const { randomUUID } = require("crypto");
 
 const DIZIN = __dirname;
 const AYAR_YOL = path.join(DIZIN, "ayarlar.json");
+const LIDERLIK_YOL = path.join(DIZIN, "liderlik.json");
 const VARSAYILAN_AYAR = {
-  surum: "1.2.0",
+  surum: "1.3.0",
   port: 8787,
   kanal_adi: "ausec",
   chatroom_id: "25980531",
@@ -37,7 +38,7 @@ function ayarKaydet(yeni) {
 let AYAR = ayarOku();
 
 // ============================================================================
-// GÜNCELLEME MOTORU (ayarlar.json dosyasına asla dokunmaz)
+// GÜNCELLEME MOTORU (ayarlar.json ve liderlik.json dosyalarına asla dokunmaz)
 // ============================================================================
 async function guncellemeCalistir(logFn = console.log) {
   const base = String(AYAR.guncelleme_url || "").trim().replace(/\/+$/, "");
@@ -58,7 +59,8 @@ async function guncellemeCalistir(logFn = console.log) {
   let indirilen = 0;
   for (const dosya of dosyalar) {
     const temiz = path.normalize(String(dosya)).replace(/^(\.\.(\/|\\|$))+/, "");
-    if (!temiz || temiz.toLowerCase() === "ayarlar.json") continue;
+    const alt = temiz.toLowerCase();
+    if (!temiz || alt === "ayarlar.json" || alt === "liderlik.json") continue;
     const hedef = path.join(DIZIN, temiz);
     if (!hedef.startsWith(DIZIN)) continue;
 
@@ -105,6 +107,117 @@ const WebSocket = require("ws");
 const cliArgs = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 if (cliArgs[0] && /^\d+$/.test(cliArgs[0])) AYAR.chatroom_id = cliArgs[0];
 if (cliArgs[1] && /^\d+$/.test(cliArgs[1])) AYAR.kanal_id = cliArgs[1];
+
+// ============================================================================
+// LİDERLİK TABLOSU DEPOSU (KICKs / Bağış / Abonelik - Kalıcı)
+// ============================================================================
+function bosLiderlik() {
+  return { kicks: {}, bagis: {}, abone: {} };
+}
+
+function liderlikOku() {
+  try {
+    if (fs.existsSync(LIDERLIK_YOL)) {
+      const ham = JSON.parse(fs.readFileSync(LIDERLIK_YOL, "utf8"));
+      return {
+        kicks: ham.kicks && typeof ham.kicks === "object" ? ham.kicks : {},
+        bagis: ham.bagis && typeof ham.bagis === "object" ? ham.bagis : {},
+        abone: ham.abone && typeof ham.abone === "object" ? ham.abone : {}
+      };
+    }
+  } catch (e) {
+    console.log("! liderlik.json okunamadı, sıfırdan başlatılıyor:", e.message);
+  }
+  const bos = bosLiderlik();
+  fs.writeFileSync(LIDERLIK_YOL, JSON.stringify(bos, null, 2), "utf8");
+  return bos;
+}
+
+let LIDERLIK = liderlikOku();
+const sonLiderlikOlay = new Map();
+
+function liderlikKaydet() {
+  try {
+    fs.writeFileSync(LIDERLIK_YOL, JSON.stringify(LIDERLIK, null, 2), "utf8");
+  } catch (e) {
+    logEkle("HATA", "liderlik.json kaydedilemedi: " + e.message);
+  }
+}
+
+function liderlikOzet(limit = 3) {
+  const sirala = (obj) =>
+    Object.values(obj || {})
+      .filter((x) => x && x.ad && Number(x.deger) > 0)
+      .sort((a, b) => Number(b.deger) - Number(a.deger))
+      .slice(0, limit);
+  return {
+    kicks: sirala(LIDERLIK.kicks),
+    bagis: sirala(LIDERLIK.bagis),
+    abone: sirala(LIDERLIK.abone)
+  };
+}
+
+function liderlikYay(degisen = null) {
+  yay({ tip: "liderlik", veri: liderlikOzet(3), degisen });
+}
+
+function liderlikEkle(kat, ad, miktar, manuel = false) {
+  if (!LIDERLIK[kat]) return false;
+  const temizAd = String(ad || "").replace(/^@/, "").trim().slice(0, 32);
+  const deger = Number(miktar) || 0;
+  if (!temizAd || deger === 0) return false;
+
+  const key = temizAd.toLowerCase();
+  if (!manuel) {
+    const tekilKey = `${kat}:${key}`;
+    const simdi = Date.now();
+    if (simdi - (sonLiderlikOlay.get(tekilKey) || 0) < 25000) return false;
+    sonLiderlikOlay.set(tekilKey, simdi);
+    if (sonLiderlikOlay.size > 150) {
+      for (const [k, t] of sonLiderlikOlay) if (simdi - t > 30000) sonLiderlikOlay.delete(k);
+    }
+  }
+
+  const mevcut = Number(LIDERLIK[kat][key]?.deger) || 0;
+  const yeniToplam = Math.round((mevcut + deger) * 100) / 100;
+  if (yeniToplam <= 0) {
+    delete LIDERLIK[kat][key];
+  } else {
+    LIDERLIK[kat][key] = { ad: temizAd, deger: yeniToplam };
+  }
+  liderlikKaydet();
+  liderlikYay(deger > 0 ? { kat, ad: temizAd, artis: deger } : null);
+  logEkle("LIDERLIK", `${kat.toUpperCase()} güncellendi: ${temizAd} (${deger > 0 ? "+" : ""}${deger} -> ${Math.max(0, yeniToplam)})`);
+  return true;
+}
+
+// Botrix sohbet duyurusu Kick direkt olayından bağımsız gelirse liderliğe yedek olarak işle
+const BOT_ADLARI = ["botrix", "kickbot", "streamlabs", "streamelements"];
+function botrixLiderlikDene(user, text) {
+  if (!BOT_ADLARI.includes(String(user || "").toLowerCase())) return;
+  const t = String(text || "").trim();
+  let name = (t.match(/@([A-Za-z0-9_ğüşıöçĞÜŞİÖÇ.-]{2,25})/) || [])[1];
+  if (!name) {
+    const words = t.replace(/[!.,:;()\[\]]/g, " ").split(/\s+/).filter(Boolean);
+    name = words.find(
+      (w) =>
+        w.length >= 2 &&
+        !/^\d+$/.test(w) &&
+        !/^(yeni|new|abone|oldu|hediye|etti|gönderdi|gonderdi|attı|atti|verdi|bağış|bagis|sub|subs|subscribed|gifted|gift|donated|donation|kicks|tl|takip|followed|thank|thanks|teşekkürler|tesekkurler|kanala|kanalına)$/i.test(w)
+    ) || "";
+  }
+  if (!name) return;
+  const num = Number((t.replace(/@\S+/g, "").match(/(\d+)/) || [])[1]) || 0;
+  if (/kicks/i.test(t) && !/abone|subscri/i.test(t) && num > 0) {
+    liderlikEkle("kicks", name, num);
+  } else if (/hediye|gift/i.test(t)) {
+    liderlikEkle("abone", name, num || 1);
+  } else if (/abone|subscri/i.test(t)) {
+    liderlikEkle("abone", name, 1);
+  } else if (/bağış|bagis|donat|tip/i.test(t) && num > 0) {
+    liderlikEkle("bagis", name, num);
+  }
+}
 
 // ============================================================================
 // DURUM VE LOG YÖNETİMİ
@@ -163,7 +276,6 @@ function govdeOku(req) {
 // ============================================================================
 const YEREL = /^(localhost|127\.0\.0\.1)(:\d+)?$/i;
 const server = http.createServer(async (req, res) => {
-  // Başka bir web sitesi panel API'lerini (ayar, güncelleme) tetikleyemesin
   const kaynak = req.headers.origin;
   if (!YEREL.test(req.headers.host || "") || (kaynak && !YEREL.test(kaynak.replace(/^https?:\/\//, "")))) {
     res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
@@ -181,8 +293,32 @@ const server = http.createServer(async (req, res) => {
       streamlabsDurum: slDurum,
       bagliIstemci: wss ? wss.clients.size : 0,
       istatistik: ist,
+      liderlik: liderlikOzet(3),
       loglar: loglar.slice(-30)
     }));
+  }
+
+  if (p === "/api/liderlik" && req.method === "POST") {
+    const b = await govdeOku(req);
+    const islem = String(b.islem || "");
+    if (islem === "ekle") {
+      const kat = String(b.kat || "");
+      const ok = liderlikEkle(kat, b.ad, b.miktar, true);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ ok, liderlik: liderlikOzet(3) }));
+    }
+    if (islem === "sifirla") {
+      const kat = String(b.kat || "hepsi");
+      if (kat === "hepsi") LIDERLIK = bosLiderlik();
+      else if (LIDERLIK[kat]) LIDERLIK[kat] = {};
+      liderlikKaydet();
+      liderlikYay(null);
+      logEkle("LIDERLIK", `Tablo sıfırlandı: ${kat}`);
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      return res.end(JSON.stringify({ ok: true, liderlik: liderlikOzet(3) }));
+    }
+    res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+    return res.end(JSON.stringify({ ok: false }));
   }
 
   if (p === "/api/ayar" && req.method === "POST") {
@@ -249,10 +385,18 @@ const server = http.createServer(async (req, res) => {
   if (p === "/halay") dosyaYolu = mevcutDosyaBul(["halay.html", "kick_halay_3.html", "kick_halay_2.html"]);
   else if (p === "/topik") dosyaYolu = mevcutDosyaBul(["topik.html", "ausec-topik.html"]);
   else if (p === "/para" || p === "/yagmur") dosyaYolu = mevcutDosyaBul(["para-yagmuru.html", "sosis-yagmuru.html"]);
+  else if (p === "/liderlik" || p === "/top3") dosyaYolu = mevcutDosyaBul(["liderlik.html", "top3.html"]);
   else {
     const temiz = path.normalize(p.replace(/^\/+/, "")).replace(/^(\.\.(\/|\\|$))+/, "");
     const aday = path.join(DIZIN, temiz);
-    if (aday.startsWith(DIZIN) && fs.existsSync(aday) && fs.statSync(aday).isFile() && !temiz.endsWith(".js") && temiz !== "ayarlar.json") {
+    if (
+      aday.startsWith(DIZIN) &&
+      fs.existsSync(aday) &&
+      fs.statSync(aday).isFile() &&
+      !temiz.endsWith(".js") &&
+      temiz !== "ayarlar.json" &&
+      temiz !== "liderlik.json"
+    ) {
       dosyaYolu = aday;
     }
   }
@@ -272,10 +416,11 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocket.Server({ server });
 
-// Çift-Bildirim Koruması (Kick + Streamlabs aynı olayı 25 sn içinde yollarsa tek geçer)
+// Çift-Bildirim Koruması + Liderlik Otomatik Güncelleme
+const ALERT_TIPLERI = new Set(["abone", "hediye", "kicks", "bagis", "takip"]);
 const sonOlaylar = new Map();
 function yay(obj) {
-  if (obj.tip && !obj._test) {
+  if (obj.tip && ALERT_TIPLERI.has(obj.tip) && !obj._test) {
     const anahtar = `${obj.tip}:${String(obj.kullanici || "").toLowerCase()}`;
     const simdi = Date.now();
     if (simdi - (sonOlaylar.get(anahtar) || 0) < 25000) return;
@@ -283,7 +428,14 @@ function yay(obj) {
     if (sonOlaylar.size > 100) {
       for (const [k, t] of sonOlaylar) if (simdi - t > 30000) sonOlaylar.delete(k);
     }
+
+    // Gerçek olayları otomatik liderlik tablosuna işle
+    if (obj.tip === "kicks") liderlikEkle("kicks", obj.kullanici, Number(obj.miktar) || 0);
+    else if (obj.tip === "bagis") liderlikEkle("bagis", obj.kullanici, Number(obj.miktar) || 0);
+    else if (obj.tip === "hediye") liderlikEkle("abone", obj.kullanici, Number(obj.adet) || 1);
+    else if (obj.tip === "abone") liderlikEkle("abone", obj.kullanici, 1);
   }
+
   const str = JSON.stringify(obj);
   wss.clients.forEach((c) => {
     if (c.readyState === WebSocket.OPEN) c.send(str);
@@ -297,6 +449,7 @@ function durumGuncelle(metin, hata = false) {
 }
 wss.on("connection", (c) => {
   if (sonDurum) c.send(JSON.stringify(sonDurum));
+  c.send(JSON.stringify({ tip: "liderlik", veri: liderlikOzet(3) }));
 });
 
 // ============================================================================
@@ -359,13 +512,13 @@ function olayIsle(rawEvent, rawData) {
       const u = v.sender.username;
       const m = String(v.content);
       yay({ u, m, r, b, isMod });
+      botrixLiderlikDene(u, m);
       if (++ist.sohbet === 1) {
-        logEkle("KICK", "✓ İlk sohbet mesajı alındı: Halay, Topik ve Botrix hattı aktif.");
+        logEkle("KICK", "✓ İlk sohbet mesajı alındı: Halay, Topik, Liderlik ve Botrix hattı aktif.");
       }
       return true;
     }
 
-    // Sohbet dışındaki tüm Kick olaylarını logla
     if (evName) {
       ist.olay++;
       logEkle("OLAY", evName + " -> " + JSON.stringify(v).slice(0, 220));
@@ -387,7 +540,7 @@ function olayIsle(rawEvent, rawData) {
       return true;
     }
 
-    // 3. KICKs / Hediye Puanı (gerçek kullanıcı adı ve >0 miktar şartı)
+    // 3. KICKs / Hediye Puanı
     if (/kicks/i.test(evName)) {
       const isim = v.sender?.username || v.gifter?.username || v.gifter_username || v.username || v.user?.username || "";
       const miktar = Number(v.gift?.amount || v.amount || v.kicks || v.value) || 0;
@@ -405,7 +558,7 @@ function olayIsle(rawEvent, rawData) {
       return true;
     }
 
-    // 5. Takipçi (isim içeren paket gelirse)
+    // 5. Takipçi
     if (/follow/i.test(evName)) {
       const isim = v.username || v.follower?.username || v.user?.username || "";
       if (isim) yay({ tip: "takip", kullanici: isim });
@@ -717,14 +870,16 @@ const PANEL_HTML = `<!doctype html>
 <title>AUSEC Yayın Kontrol Paneli</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:"Segoe UI",Arial,sans-serif;background:#0b0f14;color:#eef2f6;padding:22px;max-width:980px;margin:0 auto}
+  body{font-family:"Segoe UI",Arial,sans-serif;background:#0b0f14;color:#eef2f6;padding:22px;max-width:1020px;margin:0 auto}
   h1{font-size:22px;color:#53fc18;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:10px;flex-wrap:wrap}
   .pill{font-size:12px;padding:4px 10px;border-radius:999px;background:#1e293b;color:#cbd5e1;font-weight:700}
   .pill.ok{background:#14532d;color:#4ade80}
   .pill.err{background:#7f1d1d;color:#fca5a5}
   .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
-  @media(max-width:760px){.grid{grid-template-columns:1fr}}
-  .card{background:#131922;border:1px solid #243042;border-radius:14px;padding:16px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  @media(max-width:760px){.grid,.grid3{grid-template-columns:1fr}}
+  .card{background:#131922;border:1px solid #243042;border-radius:14px;padding:16px;margin-bottom:14px}
+  .grid .card{margin-bottom:0}
   .card h2{font-size:14px;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
   .obs-item{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#0c1118;border:1px solid #1e293b;padding:10px 12px;border-radius:10px;margin-bottom:8px}
   .obs-item b{display:block;font-size:14px;color:#fff}
@@ -733,9 +888,16 @@ const PANEL_HTML = `<!doctype html>
   button{background:#53fc18;color:#071108;border:none;border-radius:8px;padding:8px 12px;font-weight:800;font-size:12px;cursor:pointer}
   button:hover{filter:brightness(1.08)}
   button.sec{background:#1e293b;color:#e2e8f0;border:1px solid #334155}
+  button.danger{background:#7f1d1d;color:#fecaca;border:1px solid #991b1b}
   .btns{display:flex;flex-wrap:wrap;gap:8px}
   label{display:block;font-size:12px;color:#94a3b8;margin-bottom:4px;margin-top:8px}
-  input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #334155;background:#0c1118;color:#fff;font-size:13px}
+  input,select{width:100%;padding:8px 10px;border-radius:8px;border:1px solid #334155;background:#0c1118;color:#fff;font-size:13px}
+  .rowForm{display:grid;grid-template-columns:130px 1fr 110px auto;gap:8px;align-items:end}
+  @media(max-width:760px){.rowForm{grid-template-columns:1fr}}
+  .lbBox{background:#0c1118;border:1px solid #1e293b;border-radius:10px;padding:10px}
+  .lbBox h3{font-size:12px;color:#94a3b8;margin-bottom:6px;text-transform:uppercase}
+  .lbLine{display:flex;justify-content:space-between;font-size:13px;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .lbLine:last-child{border-bottom:none}
   #logs{background:#080b10;border:1px solid #1e293b;border-radius:10px;padding:10px;height:265px;overflow-y:auto;font:12px/1.5 Consolas,monospace;color:#cbd5e1}
   .msg{font-size:12px;color:#53fc18;margin-top:8px;min-height:16px}
 </style>
@@ -773,6 +935,14 @@ const PANEL_HTML = `<!doctype html>
         </div>
         <button onclick="kopyala('uPara')">Kopyala</button>
       </div>
+      <div class="obs-item">
+        <div>
+          <b>4. Canlı Top 3 Liderlik Tablosu</b>
+          <small>OBS Boyutu: 360 x 235 (Tek kategori için: ?tur=kicks / bagis / abone)</small>
+          <span class="obs-url" id="uLider"></span>
+        </div>
+        <button onclick="kopyala('uLider')">Kopyala</button>
+      </div>
     </div>
 
     <div class="card">
@@ -790,6 +960,41 @@ const PANEL_HTML = `<!doctype html>
         <button class="sec" onclick="testAt('topik_baslat',0)">Topik Başlat</button>
       </div>
       <div id="testMsg" class="msg"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Canlı Top 3 Liderlik Yönetimi (Anında OBS'e Yansır)</h2>
+    <div class="rowForm">
+      <div>
+        <label>Kategori</label>
+        <select id="lbKat">
+          <option value="kicks">KICKs</option>
+          <option value="bagis">Bağış (TL)</option>
+          <option value="abone">Abonelik</option>
+        </select>
+      </div>
+      <div>
+        <label>Kullanıcı Adı</label>
+        <input id="lbAd" placeholder="örn: Amigo1453">
+      </div>
+      <div>
+        <label>Ekle / Çıkar</label>
+        <input id="lbMiktar" type="number" value="100" placeholder="100 veya -50">
+      </div>
+      <button onclick="lbEkleUI()">Skor Güncelle</button>
+    </div>
+    <div class="btns" style="margin-top:10px">
+      <button class="sec" onclick="lbSifirlaUI('kicks')">KICKs Sıfırla</button>
+      <button class="sec" onclick="lbSifirlaUI('bagis')">Bağış Sıfırla</button>
+      <button class="sec" onclick="lbSifirlaUI('abone')">Abone Sıfırla</button>
+      <button class="danger" onclick="lbSifirlaUI('hepsi')">Tüm Tabloyu Sıfırla</button>
+    </div>
+    <div id="lbMsg" class="msg"></div>
+    <div class="grid3">
+      <div class="lbBox"><h3>💚 En Çok KICKs</h3><div id="lbKicks">-</div></div>
+      <div class="lbBox"><h3>💰 En Çok Bağış</h3><div id="lbBagis">-</div></div>
+      <div class="lbBox"><h3>👑 En Çok Abonelik</h3><div id="lbAbone">-</div></div>
     </div>
   </div>
 
@@ -824,6 +1029,7 @@ const PANEL_HTML = `<!doctype html>
   document.getElementById('uHalay').textContent = base + '/halay?temiz=1';
   document.getElementById('uTopik').textContent = base + '/topik';
   document.getElementById('uPara').textContent  = base + '/para?ses=1';
+  document.getElementById('uLider').textContent = base + '/liderlik';
 
   var formYuklendi = false;
   function kopyala(id) {
@@ -841,6 +1047,43 @@ const PANEL_HTML = `<!doctype html>
     }).then(function() {
       document.getElementById('testMsg').textContent = 'OBS ekranına gönderildi: ' + tur + ' (' + isim + ')';
     });
+  }
+  function lbEkleUI() {
+    var kat = document.getElementById('lbKat').value;
+    var ad = document.getElementById('lbAd').value.trim();
+    var miktar = Number(document.getElementById('lbMiktar').value);
+    if (!ad || !miktar) { document.getElementById('lbMsg').textContent = 'Kullanıcı adı ve geçerli miktar girin.'; return; }
+    fetch('/api/liderlik', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ islem: 'ekle', kat: kat, ad: ad, miktar: miktar })
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      document.getElementById('lbMsg').textContent = d.ok ? ('Güncellendi: ' + ad + ' (' + miktar + ')') : 'Güncellenemedi.';
+      if (d.liderlik) lbCiz(d.liderlik);
+    });
+  }
+  function lbSifirlaUI(kat) {
+    if (!confirm('Seçili liderlik tablosu (' + kat + ') sıfırlansın mı?')) return;
+    fetch('/api/liderlik', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ islem: 'sifirla', kat: kat })
+    }).then(function(r) { return r.json(); }).then(function(d) {
+      document.getElementById('lbMsg').textContent = 'Sıfırlandı: ' + kat;
+      if (d.liderlik) lbCiz(d.liderlik);
+    });
+  }
+  function lbCiz(lb) {
+    var yaz = function(id, arr, birim) {
+      var el = document.getElementById(id);
+      if (!arr || !arr.length) { el.innerHTML = '<div class="lbLine" style="color:#64748b">Henüz kayıt yok</div>'; return; }
+      el.innerHTML = arr.map(function(x, i) {
+        return '<div class="lbLine"><span>' + (i + 1) + '. ' + String(x.ad).replace(/</g, '&lt;') + '</span><b>' + x.deger + ' ' + birim + '</b></div>';
+      }).join('');
+    };
+    yaz('lbKicks', lb.kicks, 'KICKS');
+    yaz('lbBagis', lb.bagis, 'TL');
+    yaz('lbAbone', lb.abone, 'ABONE');
   }
   function ayarKaydetUI() {
     var body = {
@@ -873,7 +1116,7 @@ const PANEL_HTML = `<!doctype html>
     fetch('/api/durum').then(function(r) { return r.json(); }).then(function(d) {
       var st = d.istatistik || {};
       document.getElementById('ver').textContent =
-        'v' + (d.ayar.surum || '1.2.0') +
+        'v' + (d.ayar.surum || '1.3.0') +
         ' · OBS: ' + d.bagliIstemci +
         ' · sohbet: ' + (st.sohbet || 0) +
         ' · olay: ' + (st.olay || 0) +
@@ -881,6 +1124,7 @@ const PANEL_HTML = `<!doctype html>
       var pill = document.getElementById('durumPill');
       pill.textContent = d.durum.durum || 'Bekleniyor';
       pill.className = 'pill ' + (d.durum.hata ? 'err' : (/bağlandı|dinleniyor/i.test(d.durum.durum || '') ? 'ok' : ''));
+      if (d.liderlik) lbCiz(d.liderlik);
       if (!formYuklendi) {
         document.getElementById('aKanal').value = d.ayar.kanal_adi || '';
         document.getElementById('aOda').value = d.ayar.chatroom_id || '';
@@ -922,6 +1166,7 @@ server.listen(PORT, "127.0.0.1", () => {
   console.log(` Halay OBS      : http://localhost:${PORT}/halay?temiz=1`);
   console.log(` Topik OBS      : http://localhost:${PORT}/topik`);
   console.log(` Para Yağmuru   : http://localhost:${PORT}/para?ses=1`);
+  console.log(` Top 3 Liderlik : http://localhost:${PORT}/liderlik`);
   console.log("====================================================");
   kickBaglan();
   streamlabsBaglan();

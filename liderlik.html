@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>AUSEC Top 3 Liderlik – Kick</title>
+<!--
+  OBS: http://localhost:8787/liderlik  (Önerilen Boyut: 360 x 235)
+  URL Ayarları:
+    ?tur=kicks | bagis | abone   (Tek kategoriye sabitler, dönmeyi kapatır)
+    &sure=8                      (Kategori geçiş süresi, saniye)
+    &test=1                      (Örnek verilerle canlı önizleme)
+-->
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--acc:#53fc18;--accSoft:rgba(83,252,24,.16)}
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100vw;height:100vh}
+  body{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#f5f7fa;padding:10px;box-sizing:border-box}
+
+  #card{
+    width:340px;border-radius:16px;overflow:hidden;position:relative;
+    background:rgba(10,14,22,.88);
+    border:1.5px solid color-mix(in srgb, var(--acc) 55%, transparent);
+    box-shadow:0 12px 30px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.08);
+    transition:border-color .35s ease;
+  }
+
+  #head{
+    height:46px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;
+    background:linear-gradient(90deg,var(--accSoft),rgba(255,255,255,.02));
+    border-bottom:1px solid rgba(255,255,255,.07);
+  }
+  #titleWrap{display:flex;align-items:center;gap:8px;min-width:0}
+  #icon{font-size:18px;line-height:1}
+  #title{
+    font-family:Oswald,"Segoe UI",sans-serif;font-weight:700;font-size:19px;
+    letter-spacing:.09em;color:var(--acc);white-space:nowrap;text-transform:uppercase;
+    transition:color .3s ease;
+  }
+  #dots{display:flex;gap:5px;align-items:center}
+  .dot{width:7px;height:7px;border-radius:999px;background:rgba(255,255,255,.22);transition:all .3s ease}
+  .dot.on{width:18px;background:var(--acc)}
+
+  #list{padding:10px 12px 12px;display:flex;flex-direction:column;gap:7px;transition:opacity .22s ease, transform .22s ease}
+  #list.swap{opacity:0;transform:translateY(6px)}
+
+  .row{
+    position:relative;height:40px;padding:0 10px;border-radius:10px;
+    display:flex;align-items:center;gap:10px;
+    background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.05);
+    transition:transform .28s ease, background .28s ease, border-color .28s ease;
+  }
+  .row.r1{background:linear-gradient(90deg,rgba(255,213,79,.16),rgba(255,255,255,.04));border-color:rgba(255,213,79,.34)}
+  .row.r2{background:linear-gradient(90deg,rgba(203,213,225,.12),rgba(255,255,255,.03));border-color:rgba(203,213,225,.22)}
+  .row.r3{background:linear-gradient(90deg,rgba(245,158,11,.12),rgba(255,255,255,.03));border-color:rgba(245,158,11,.22)}
+  .row.empty{opacity:.42}
+
+  .row.flash{
+    animation:pulseHit 1.3s ease;
+    border-color:var(--acc);
+    background:color-mix(in srgb, var(--acc) 26%, rgba(10,14,22,.85));
+  }
+  @keyframes pulseHit{
+    0%{transform:scale(1.03)}
+    40%{transform:scale(1.01)}
+    100%{transform:scale(1)}
+  }
+
+  .rank{
+    width:24px;height:24px;border-radius:7px;flex:none;
+    display:flex;align-items:center;justify-content:center;
+    font-family:Oswald,sans-serif;font-weight:700;font-size:15px;color:#0b0f14;
+  }
+  .r1 .rank{background:linear-gradient(180deg,#ffe57f,#f59e0b)}
+  .r2 .rank{background:linear-gradient(180deg,#f1f5f9,#94a3b8)}
+  .r3 .rank{background:linear-gradient(180deg,#fdba74,#c2410c);color:#fff}
+
+  .name{flex:1;min-width:0;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .val{
+    flex:none;font-family:Oswald,sans-serif;font-weight:700;font-size:15px;
+    letter-spacing:.04em;color:var(--acc);background:rgba(0,0,0,.35);
+    padding:3px 9px;border-radius:7px;border:1px solid color-mix(in srgb, var(--acc) 32%, transparent);
+  }
+  .row.empty .val{color:#64748b;border-color:transparent;background:transparent}
+
+  .delta{
+    position:absolute;right:12px;top:-8px;
+    font-family:Oswald,sans-serif;font-weight:700;font-size:13px;
+    color:#071108;background:var(--acc);padding:1px 7px;border-radius:999px;
+    box-shadow:0 4px 12px rgba(0,0,0,.45);
+    animation:popDelta 2.6s ease forwards;pointer-events:none;
+  }
+  @keyframes popDelta{
+    0%{opacity:0;transform:translateY(8px) scale(.8)}
+    14%{opacity:1;transform:translateY(-2px) scale(1.05)}
+    75%{opacity:1;transform:translateY(-4px) scale(1)}
+    100%{opacity:0;transform:translateY(-14px) scale(.95)}
+  }
+
+  #progWrap{height:3px;width:100%;background:rgba(255,255,255,.07)}
+  #prog{height:100%;width:100%;background:var(--acc);transform-origin:left center}
+</style>
+</head>
+<body>
+<div id="card">
+  <div id="head">
+    <div id="titleWrap">
+      <span id="icon">⚡</span>
+      <span id="title">EN ÇOK KICKS</span>
+    </div>
+    <div id="dots">
+      <span class="dot on" data-k="kicks"></span>
+      <span class="dot" data-k="bagis"></span>
+      <span class="dot" data-k="abone"></span>
+    </div>
+  </div>
+  <div id="list"></div>
+  <div id="progWrap"><div id="prog"></div></div>
+</div>
+
+<script>
+(function(){
+  const P = new URLSearchParams(location.search);
+  const RELAY_URL = (P.get('relay') || 'ws://localhost:8787').trim();
+  const TEST = P.get('test') === '1';
+  const SURE = Math.max(3, parseFloat(P.get('sure') || '8')) * 1000;
+  const FIXED = (P.get('tur') || '').toLowerCase();
+
+  const KATS = [
+    { key: 'kicks', title: 'EN ÇOK KICKS',    icon: '💚', acc: '#53fc18', soft: 'rgba(83,252,24,.16)',  birim: 'KICKS' },
+    { key: 'bagis', title: 'EN ÇOK BAĞIŞ',    icon: '💰', acc: '#ffd54f', soft: 'rgba(255,213,79,.16)', birim: 'TL'    },
+    { key: 'abone', title: 'EN ÇOK ABONELİK', icon: '👑', acc: '#c084fc', soft: 'rgba(192,132,252,.18)', birim: 'ABONE' }
+  ];
+
+  const validFixed = KATS.findIndex(k => k.key === FIXED);
+  let aktifIdx = validFixed >= 0 ? validFixed : 0;
+  let veri = { kicks: [], bagis: [], abone: [] };
+  let sonVurgu = null;
+  let rotTimer = null;
+
+  const listEl = document.getElementById('list');
+  const titleEl = document.getElementById('title');
+  const iconEl = document.getElementById('icon');
+  const dotsEl = document.getElementById('dots');
+  const progWrap = document.getElementById('progWrap');
+  const progEl = document.getElementById('prog');
+
+  if (validFixed >= 0) {
+    dotsEl.style.display = 'none';
+    progWrap.style.display = 'none';
+  }
+
+  function esc(s){
+    return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function fmt(n){
+    const num = Number(n) || 0;
+    return Number.isInteger(num)
+      ? num.toLocaleString('tr-TR')
+      : num.toLocaleString('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+
+  function render(anim){
+    const kat = KATS[aktifIdx];
+    document.documentElement.style.setProperty('--acc', kat.acc);
+    document.documentElement.style.setProperty('--accSoft', kat.soft);
+    titleEl.textContent = kat.title;
+    iconEl.textContent = kat.icon;
+
+    Array.from(dotsEl.children).forEach((d, i) => d.classList.toggle('on', i === aktifIdx));
+
+    const drawRows = () => {
+      const liste = Array.isArray(veri[kat.key]) ? veri[kat.key].slice(0, 3) : [];
+      let html = '';
+      for (let i = 0; i < 3; i++){
+        const item = liste[i];
+        const cls = 'row r' + (i + 1) + (item ? '' : ' empty');
+        const hit = item && sonVurgu && sonVurgu.kat === kat.key && sonVurgu.ad.toLowerCase() === item.ad.toLowerCase();
+        html += '<div class="' + cls + (hit ? ' flash' : '') + '">'
+          + '<span class="rank">' + (i + 1) + '</span>'
+          + '<span class="name">' + (item ? esc(item.ad) : 'Henüz yok') + '</span>'
+          + '<span class="val">' + (item ? (fmt(item.deger) + ' ' + kat.birim) : '—') + '</span>'
+          + (hit && sonVurgu.artis > 0 ? '<span class="delta">+' + fmt(sonVurgu.artis) + '</span>' : '')
+          + '</div>';
+      }
+      listEl.innerHTML = html;
+      if (anim) listEl.classList.remove('swap');
+    };
+
+    if (anim){
+      listEl.classList.add('swap');
+      setTimeout(drawRows, 190);
+    } else {
+      drawRows();
+    }
+  }
+
+  function startBar(){
+    if (validFixed >= 0) return;
+    progEl.style.transition = 'none';
+    progEl.style.transform = 'scaleX(1)';
+    void progEl.offsetWidth;
+    progEl.style.transition = 'transform ' + SURE + 'ms linear';
+    progEl.style.transform = 'scaleX(0)';
+  }
+
+  function resetRotation(){
+    clearTimeout(rotTimer);
+    if (validFixed >= 0) return;
+    startBar();
+    rotTimer = setTimeout(() => {
+      sonVurgu = null;
+      aktifIdx = (aktifIdx + 1) % KATS.length;
+      render(true);
+      resetRotation();
+    }, SURE);
+  }
+
+  function uygulaGuncelleme(yeniVeri, degisen){
+    if (yeniVeri) veri = yeniVeri;
+    if (degisen && degisen.kat){
+      const idx = KATS.findIndex(k => k.key === degisen.kat);
+      if (validFixed < 0 && idx >= 0) aktifIdx = idx;
+      if (validFixed < 0 || validFixed === idx){
+        sonVurgu = degisen;
+        render(false);
+        resetRotation();
+        setTimeout(() => { sonVurgu = null; }, 3000);
+        return;
+      }
+    }
+    render(false);
+  }
+
+  function connectRelay(){
+    let ws;
+    try { ws = new WebSocket(RELAY_URL); } catch { return setTimeout(connectRelay, 3000); }
+    ws.onmessage = (ev) => {
+      let p; try { p = JSON.parse(ev.data); } catch { return; }
+      if (p.tip === 'liderlik' && p.veri) uygulaGuncelleme(p.veri, p.degisen || null);
+    };
+    ws.onclose = () => setTimeout(connectRelay, 3000);
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  }
+
+  if (TEST){
+    veri = {
+      kicks: [{ ad: 'Amigo1453', deger: 1500 }, { ad: 'kral34', deger: 850 }, { ad: 'Elfsec', deger: 400 }],
+      bagis: [{ ad: 'anildegil', deger: 750 }, { ad: 'bahoxxx', deger: 300 }, { ad: 'mertodbas', deger: 150 }],
+      abone: [{ ad: 'Elfsec', deger: 18 }, { ad: 'gece_kusu', deger: 9 }, { ad: 'turbo06', deger: 5 }]
+    };
+    render(false);
+    resetRotation();
+    setInterval(() => {
+      veri.kicks[1].deger += 250;
+      veri.kicks.sort((a,b) => b.deger - a.deger);
+      uygulaGuncelleme(veri, { kat: 'kicks', ad: 'kral34', artis: 250 });
+    }, 11000);
+  } else {
+    render(false);
+    resetRotation();
+    connectRelay();
+  }
+})();
+</script>
+</body>
+</html>
